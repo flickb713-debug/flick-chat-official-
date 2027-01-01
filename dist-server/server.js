@@ -281,7 +281,7 @@ var apkExternalCreateSchema = z.object({
 });
 
 // server/defaults.ts
-var DEFAULT_LOGO_URL = "/assets/aistudio/ic_launcher_ef16f6fb.png";
+var DEFAULT_LOGO_URL = "./assets/aistudio/ic_launcher_ef16f6fb.png";
 var DEFAULT_SITE_CONFIG = {
   siteName: "FLICK CHAT",
   logoUrl: DEFAULT_LOGO_URL,

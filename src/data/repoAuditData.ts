@@ -2,8 +2,8 @@
 
 export const FLICK_OFFICIAL_WEB_URL = 'https://flick-chat.ethiodeploy.app';
 export const FLICK_OFFICIAL_REPO_URL = 'https://github.com/flickb713-debug/flick-chat';
-export const FLICK_SHARK_LOGO_URL = '/assets/aistudio/ic_launcher_ef16f6fb.png';
-export const FLICK_SHARK_FAVICON_URL = '/favicon.svg';
+export const FLICK_SHARK_LOGO_URL = './assets/aistudio/ic_launcher_ef16f6fb.png';
+export const FLICK_SHARK_FAVICON_URL = './favicon.svg';
 export const FLICK_ANDROID_PACKAGE_ID = 'com.flickchat.app';
 export const FLICK_VERIFIED_VERSION_NAME = '1.0.2';
 export const FLICK_VERIFIED_VERSION_CODE = 3;
@@ -34,42 +34,42 @@ export const VERIFIED_SHOP_DECORATIONS: VerifiedShopItem[] = [
     name: 'Inferno Aura',
     priceCoins: 3800,
     rarity: 'mythic',
-    imageUrl: '/assets/decorations/inferno_aura.png',
+    imageUrl: './assets/decorations/inferno_aura.png',
   },
   {
     id: 'thunder_soul',
     name: 'Thunder Soul',
     priceCoins: 3800,
     rarity: 'mythic',
-    imageUrl: '/assets/decorations/thunder_soul.png',
+    imageUrl: './assets/decorations/thunder_soul.png',
   },
   {
     id: 'frost_phantom',
     name: 'Frost Phantom',
     priceCoins: 4100,
     rarity: 'legendary',
-    imageUrl: '/assets/decorations/frost_phantom.png',
+    imageUrl: './assets/decorations/frost_phantom.png',
   },
   {
     id: 'divine_crown',
     name: 'Divine Crown',
     priceCoins: 4400,
     rarity: 'exclusive',
-    imageUrl: '/assets/decorations/divine_crown.png',
+    imageUrl: './assets/decorations/divine_crown.png',
   },
   {
     id: 'galaxy_soul',
     name: 'Galaxy Soul',
     priceCoins: 4400,
     rarity: 'exclusive',
-    imageUrl: '/assets/decorations/galaxy_soul.png',
+    imageUrl: './assets/decorations/galaxy_soul.png',
   },
   {
     id: 'cyber_phantom',
     name: 'Cyber Phantom',
     priceCoins: 4400,
     rarity: 'exclusive',
-    imageUrl: '/assets/decorations/cyber_phantom.png',
+    imageUrl: './assets/decorations/cyber_phantom.png',
   },
 ];
 

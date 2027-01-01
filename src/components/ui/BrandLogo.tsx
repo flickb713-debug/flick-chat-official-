@@ -37,7 +37,7 @@ export function BrandLogo({
   roundedClass = 'rounded-xl',
 }: BrandLogoProps) {
   const [fallbackStep, setFallbackStep] = useState(0);
-  const resolvedSrc = fallbackStep === 0 ? src || FLICK_SHARK_LOGO_URL : '/favicon.svg';
+  const resolvedSrc = fallbackStep === 0 ? src || FLICK_SHARK_LOGO_URL : './favicon.svg';
 
   if (fallbackStep >= 2) {
     return (

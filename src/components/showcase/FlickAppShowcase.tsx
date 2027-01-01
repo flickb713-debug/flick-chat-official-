@@ -81,7 +81,7 @@ function HomeWorkspaceScreen() {
           <div className="relative h-8 w-8 rounded-full border border-white/25 bg-[#1C1C22] flex items-center justify-center text-[10px] font-bold">
             FB
             <img
-              src="/assets/decorations/galaxy_soul.png"
+              src="./assets/decorations/galaxy_soul.png"
               alt=""
               aria-hidden="true"
               className="pointer-events-none absolute -inset-1.5 h-11 w-11 max-w-none object-contain"
@@ -382,7 +382,7 @@ function ProfileScreen() {
             className="h-full w-full rounded-full object-cover"
           />
           <img
-            src="/assets/decorations/divine_crown.png"
+            src="./assets/decorations/divine_crown.png"
             alt="Divine Crown avatar decoration"
             className="pointer-events-none absolute -inset-3 h-[88px] w-[88px] max-w-none object-contain"
           />
@@ -553,7 +553,7 @@ function CallScreen() {
           <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[#18181D] text-sm font-bold">
             NV
             <img
-              src="/assets/decorations/frost_phantom.png"
+              src="./assets/decorations/frost_phantom.png"
               alt=""
               aria-hidden="true"
               className="pointer-events-none absolute -inset-2.5 h-[76px] w-[76px] max-w-none object-contain"

@@ -8,8 +8,8 @@ import type {
 } from '../shared/types.ts';
 
 // Authentic official FLICK CHAT Shark logo asset attached by the user
-export const DEFAULT_LOGO_URL = '/assets/aistudio/ic_launcher_ef16f6fb.png';
-export const DEFAULT_FAVICON_URL = '/favicon.svg';
+export const DEFAULT_LOGO_URL = './assets/aistudio/ic_launcher_ef16f6fb.png';
+export const DEFAULT_FAVICON_URL = './favicon.svg';
 export const OFFICIAL_WEB_APP_URL = 'https://flick-chat.ethiodeploy.app';
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
