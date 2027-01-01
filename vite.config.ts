@@ -4,10 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(({ command }) => {
-  const isProduction = command === 'build';
+export default defineConfig(() => {
   return {
-    base: isProduction ? '/flick-chat-official-/' : '/',
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
