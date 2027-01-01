@@ -1,0 +1,6 @@
+{
+  "name": "FLICK CHAT OFFICIAL",
+  "description": "Official Android APK distribution platform and Owner Control Panel for FLICK CHAT.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
