@@ -15,6 +15,7 @@ import type {
   UpdateEntry,
 } from '../../shared/types.ts';
 import {
+  buildDefaultPublicPayload,
   firebaseChangeOwnerPassword,
   firebaseCreateComparisonRow,
   firebaseCreateExternalApk,
@@ -143,6 +144,10 @@ async function withFirebaseFallback<T>(expressCall: () => Promise<T>, firebaseCa
     }
     throw err;
   }
+}
+
+export function getDefaultPublicSite(): PublicSitePayload {
+  return buildDefaultPublicPayload();
 }
 
 export async function fetchPublicSite(): Promise<PublicSitePayload> {

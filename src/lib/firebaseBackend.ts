@@ -259,7 +259,7 @@ function buildPublicProjection(state: AdminStateDoc): PublicStateDoc {
   };
 }
 
-function buildFallbackPublicPayload(): PublicSitePayload {
+export function buildDefaultPublicPayload(): PublicSitePayload {
   const defaultProj = buildPublicProjection(buildDefaultAdminState());
   return {
     config: defaultProj.config,
@@ -431,14 +431,18 @@ function buildDailySeriesFromEvents(events: AnalyticsEvent[], daysCount = 14) {
 // ======================== PUBLIC METHODS ========================
 
 export async function firebaseFetchPublicSite(): Promise<PublicSitePayload> {
-  void testFirebaseConnection();
   try {
-    const snap = await getDoc(doc(firestoreDb, 'site', 'public_state'));
-    if (!snap.exists()) {
-      return buildFallbackPublicPayload();
+    const snap = await Promise.race([
+      getDoc(doc(firestoreDb, 'site', 'public_state')),
+      new Promise<null>((resolve) => {
+        window.setTimeout(() => resolve(null), 4000);
+      }),
+    ]);
+    if (!snap || !snap.exists()) {
+      return buildDefaultPublicPayload();
     }
     const raw = snap.data() as Partial<PublicStateDoc>;
-    const defaults = buildFallbackPublicPayload();
+    const defaults = buildDefaultPublicPayload();
     return {
       config: raw.config ? { ...defaults.config, ...raw.config } : defaults.config,
       activeApk: raw.activeApk ?? defaults.activeApk,
@@ -457,7 +461,7 @@ export async function firebaseFetchPublicSite(): Promise<PublicSitePayload> {
     };
   } catch (err) {
     console.warn('Firestore public read fallback active:', err);
-    return buildFallbackPublicPayload();
+    return buildDefaultPublicPayload();
   }
 }
 

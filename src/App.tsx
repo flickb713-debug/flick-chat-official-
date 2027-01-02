@@ -1,6 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { AlertTriangle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AuthStatus,
   PublicApkInfo,
@@ -12,8 +11,6 @@ import { DownloadModal } from './components/DownloadModal.tsx';
 import { IntroSplash } from './components/IntroSplash.tsx';
 import { LegalModal } from './components/LegalModal.tsx';
 import { NavigationDrawer } from './components/NavigationDrawer.tsx';
-import { OwnerAuthGate } from './components/owner/OwnerAuthGate.tsx';
-import { OwnerPanel } from './components/owner/OwnerPanel.tsx';
 import { ComparePage } from './components/public/ComparePage.tsx';
 import { DownloadPage } from './components/public/DownloadPage.tsx';
 import { FeaturesPage } from './components/public/FeaturesPage.tsx';
@@ -21,11 +18,40 @@ import { HomePage } from './components/public/HomePage.tsx';
 import { SiteFooter } from './components/public/SiteFooter.tsx';
 import { UpdatesPage } from './components/public/UpdatesPage.tsx';
 import { AmbientBackdrop } from './components/showcase/AmbientBackdrop.tsx';
-import { BrandLogo } from './components/ui/BrandLogo.tsx';
 import { ToastProvider, useToast } from './components/ui/ToastProvider.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { FLICK_SHARK_LOGO_URL } from './data/repoAuditData.ts';
-import { fetchAuthStatus, fetchPublicSite, trackPublicEvent } from './lib/api.ts';
+import { fetchAuthStatus, fetchPublicSite, getDefaultPublicSite, trackPublicEvent } from './lib/api.ts';
+
+const OwnerAuthGate = lazy(() =>
+  import('./components/owner/OwnerAuthGate.tsx').then((m) => ({ default: m.OwnerAuthGate }))
+);
+const OwnerPanel = lazy(() =>
+  import('./components/owner/OwnerPanel.tsx').then((m) => ({ default: m.OwnerPanel }))
+);
+
+const PUBLIC_CACHE_KEY = 'flick_chat_public_site_v1';
+
+function readInitialSiteData(): PublicSitePayload {
+  const fallback = getDefaultPublicSite();
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const cached = window.localStorage.getItem(PUBLIC_CACHE_KEY);
+    if (!cached) return fallback;
+    const parsed = JSON.parse(cached) as Partial<PublicSitePayload>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.config) return fallback;
+    return {
+      ...fallback,
+      ...parsed,
+      config: { ...fallback.config, ...parsed.config },
+      comparisonConfig: parsed.comparisonConfig
+        ? { ...fallback.comparisonConfig, ...parsed.comparisonConfig }
+        : fallback.comparisonConfig,
+      stats: parsed.stats ? { ...fallback.stats, ...parsed.stats } : fallback.stats,
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 const INTRO_SESSION_KEY = 'flick_chat_intro_seen_v1';
 
@@ -45,14 +71,26 @@ function FlickChatApp() {
   const isPreviewMode =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === '1';
 
-  const [siteData, setSiteData] = useState<PublicSitePayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [siteData, setSiteData] = useState<PublicSitePayload>(() => readInitialSiteData());
 
   const [activeView, setActiveView] = useState<PublicPageId | 'owner'>('home');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [showIntro, setShowIntro] = useState(false);
-  const [introChecked, setIntroChecked] = useState(false);
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (isPreviewMode || !siteData.config.animation.introEnabled) {
+      return false;
+    }
+    if (siteData.config.animation.introOncePerSession) {
+      try {
+        if (sessionStorage.getItem(INTRO_SESSION_KEY) === '1') {
+          return false;
+        }
+        sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return true;
+  });
   const [navVisible, setNavVisible] = useState(true);
   const scrollTimerRef = useRef<number | null>(null);
   const navHiddenRef = useRef(false);
@@ -69,25 +107,32 @@ function FlickChatApp() {
   });
   const [authLoading, setAuthLoading] = useState(false);
 
+  const applyMetaFromConfig = useCallback((cfg: SiteConfig) => {
+    document.title = cfg.seo.metaTitle || cfg.siteName;
+    setMetaContent('meta[name="description"]', cfg.seo.metaDescription);
+    setMetaContent('meta[property="og:title"]', cfg.seo.ogTitle);
+    setMetaContent('meta[property="og:description"]', cfg.seo.ogDescription);
+  }, []);
+
   const loadSite = useCallback(async () => {
     try {
       const data = await fetchPublicSite();
       setSiteData(data);
-      setLoadError('');
-      document.title = data.config.seo.metaTitle || data.config.siteName;
-      setMetaContent('meta[name="description"]', data.config.seo.metaDescription);
-      setMetaContent('meta[property="og:title"]', data.config.seo.ogTitle);
-      setMetaContent('meta[property="og:description"]', data.config.seo.ogDescription);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load FLICK CHAT.');
-    } finally {
-      setLoading(false);
+      applyMetaFromConfig(data.config);
+      try {
+        window.localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify(data));
+      } catch {
+        // ignore storage quota errors
+      }
+    } catch {
+      // Keep cached/default public site data active cleanly
     }
-  }, []);
+  }, [applyMetaFromConfig]);
 
   useEffect(() => {
+    applyMetaFromConfig(siteData.config);
     void loadSite();
-  }, [loadSite]);
+  }, [loadSite, applyMetaFromConfig]);
 
   // Floating bottom navigation: visible while idle, hides during active scroll, reappears 500ms after stopping
   useEffect(() => {
@@ -129,24 +174,9 @@ function FlickChatApp() {
     };
   }, [activeView]);
 
-  // Decide whether to show intro animation once site config arrives
-  useEffect(() => {
-    if (!siteData || introChecked) return;
-    setIntroChecked(true);
-    if (isPreviewMode || !siteData.config.animation.introEnabled) {
-      setShowIntro(false);
-      return;
-    }
-    if (siteData.config.animation.introOncePerSession) {
-      const seen = sessionStorage.getItem(INTRO_SESSION_KEY);
-      if (seen === '1') {
-        setShowIntro(false);
-        return;
-      }
-      sessionStorage.setItem(INTRO_SESSION_KEY, '1');
-    }
-    setShowIntro(true);
-  }, [siteData, introChecked, isPreviewMode]);
+  const handleIntroComplete = useCallback(() => {
+    setShowIntro(false);
+  }, []);
 
   // Track real page views (never inside preview iframe)
   useEffect(() => {
@@ -197,44 +227,6 @@ function FlickChatApp() {
     setShowIntro(true);
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#000000] text-white">
-        <div className="flex flex-col items-center gap-4">
-          <BrandLogo
-            src={FLICK_SHARK_LOGO_URL}
-            alt="FLICK CHAT official Shark logo"
-            className="h-14 w-14 animate-pulse"
-            roundedClass="rounded-2xl"
-          />
-          <p className="font-display text-xs tracking-[0.22em] text-neutral-400">FLICK CHAT</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError || !siteData) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#000000] px-5 text-white">
-        <div className="max-w-md rounded-[28px] border border-white/15 bg-[#08080A] p-7 text-center shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]">
-          <AlertTriangle className="mx-auto h-7 w-7 text-neutral-300" />
-          <h1 className="mt-4 font-display text-lg font-semibold">Unable to connect</h1>
-          <p className="mt-2 text-sm text-neutral-400">{loadError || 'Server response was empty.'}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              void loadSite();
-            }}
-            className="mt-6 rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-black hover:bg-neutral-200"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const { config, activeApk, releaseHistory, updates, features, comparisonConfig, comparisonEntries } = siteData;
   const latestUpdate = updates.find((u) => u.isLatest) ?? updates[0] ?? null;
 
@@ -250,48 +242,64 @@ function FlickChatApp() {
 
     if (!authStatus.authenticated) {
       return (
-        <OwnerAuthGate
-          logoUrl={config.logoUrl}
-          logoAlt={config.logoAlt}
-          setupRequired={authStatus.setupRequired}
-          envManaged={authStatus.envManaged}
-          onAuthenticated={(email, expiresAt) =>
-            setAuthStatus({
-              setupRequired: false,
-              authenticated: true,
-              ownerEmail: email,
-              sessionExpiresAt: expiresAt,
-              envManaged: authStatus.envManaged,
-            })
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#000000] text-sm text-neutral-400">
+              Loading Owner sign-in...
+            </div>
           }
-          onBackToSite={() => navigatePublic('home')}
-        />
+        >
+          <OwnerAuthGate
+            logoUrl={config.logoUrl}
+            logoAlt={config.logoAlt}
+            setupRequired={authStatus.setupRequired}
+            envManaged={authStatus.envManaged}
+            onAuthenticated={(email, expiresAt) =>
+              setAuthStatus({
+                setupRequired: false,
+                authenticated: true,
+                ownerEmail: email,
+                sessionExpiresAt: expiresAt,
+                envManaged: authStatus.envManaged,
+              })
+            }
+            onBackToSite={() => navigatePublic('home')}
+          />
+        </Suspense>
       );
     }
 
     return (
       <>
-        <OwnerPanel
-          config={config}
-          ownerEmail={authStatus.ownerEmail || 'Owner'}
-          onConfigSaved={handleConfigSaved}
-          onDataChanged={() => void loadSite()}
-          onExitToSite={() => {
-            void loadSite();
-            navigatePublic('home');
-          }}
-          onSignedOut={() => {
-            setAuthStatus({ ...authStatus, authenticated: false, ownerEmail: undefined });
-            navigatePublic('home');
-          }}
-          onReplayIntro={handleReplayIntro}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#000000] text-sm text-neutral-400">
+              Loading Owner Panel...
+            </div>
+          }
+        >
+          <OwnerPanel
+            config={config}
+            ownerEmail={authStatus.ownerEmail || 'Owner'}
+            onConfigSaved={handleConfigSaved}
+            onDataChanged={() => void loadSite()}
+            onExitToSite={() => {
+              void loadSite();
+              navigatePublic('home');
+            }}
+            onSignedOut={() => {
+              setAuthStatus({ ...authStatus, authenticated: false, ownerEmail: undefined });
+              navigatePublic('home');
+            }}
+            onReplayIntro={handleReplayIntro}
+          />
+        </Suspense>
         <IntroSplash
           logoUrl={config.logoUrl}
           logoAlt={config.logoAlt}
           animation={config.animation}
           visible={showIntro}
-          onComplete={() => setShowIntro(false)}
+          onComplete={handleIntroComplete}
         />
       </>
     );
@@ -308,7 +316,7 @@ function FlickChatApp() {
         logoAlt={config.logoAlt}
         animation={config.animation}
         visible={showIntro}
-        onComplete={() => setShowIntro(false)}
+        onComplete={handleIntroComplete}
       />
 
       {/* Maintenance mode banner when enabled */}

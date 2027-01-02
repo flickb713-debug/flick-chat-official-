@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" style="background-color:#000000;color:#ffffff;color-scheme:dark;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -13,12 +13,47 @@
       property="og:description"
       content="Your Space. Your People. Your FLICK. Real-time messaging, communities, voice rooms, video calls, and shop customization for Android and Web."
     />
-    <meta property="og:image" content="/assets/aistudio/ic_launcher_ef16f6fb.png" />
+    <meta property="og:image" content="./assets/aistudio/ic_launcher_ef16f6fb.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#050505" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/assets/aistudio/ic_launcher_ef16f6fb.png" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./assets/aistudio/ic_launcher_ef16f6fb.png" />
+    <style>
+      html,
+      body,
+      #root {
+        background-color: #000000;
+        color: #ffffff;
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+      }
+      .flick-boot-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #000000;
+        color: #ffffff;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      .flick-boot-logo {
+        width: 80px;
+        height: 80px;
+        border-radius: 20px;
+        object-fit: cover;
+      }
+      .flick-boot-title {
+        margin-top: 20px;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        color: #ffffff;
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -26,8 +61,13 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#050505] text-white antialiased selection:bg-white selection:text-black">
-    <div id="root"></div>
+  <body class="bg-[#000000] text-white antialiased selection:bg-white selection:text-black" style="background-color:#000000;color:#ffffff;">
+    <div id="root">
+      <div class="flick-boot-splash" aria-hidden="true">
+        <img src="./assets/aistudio/ic_launcher_ef16f6fb.png" alt="FLICK CHAT" class="flick-boot-logo" />
+        <div class="flick-boot-title">FLICK CHAT</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
