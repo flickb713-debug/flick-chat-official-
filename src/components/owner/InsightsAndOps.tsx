@@ -876,7 +876,7 @@ export function WebsitePreviewSection({ onOpenFullSite }: { onOpenFullSite: () =
       <div className="flex justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#0A0A0A] p-4">
         <iframe
           key={viewport}
-          src="/?preview=1"
+          src="./?preview=1"
           title="FLICK CHAT OFFICIAL Live Preview"
           className="h-[680px] rounded-xl border border-white/15 bg-black transition-all duration-300"
           style={{ width: frameWidth, maxWidth: '100%' }}

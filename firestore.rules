@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function ownerExists() {
+      return exists(/databases/$(database)/documents/site/owner);
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && ownerExists()
+        && get(/databases/$(database)/documents/site/owner).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidOwnerClaim(data) {
+      return data.keys().hasAll(['ownerUid', 'claimedAt'])
+        && data.keys().hasOnly(['ownerUid', 'claimedAt'])
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && data.claimedAt is string
+        && data.claimedAt.size() >= 10
+        && data.claimedAt.size() <= 64;
+    }
+
+    function isValidOwnerPrivate(data) {
+      return data.keys().hasAll(['ownerUid', 'ownerEmail', 'claimedAt'])
+        && data.keys().hasOnly(['ownerUid', 'ownerEmail', 'claimedAt'])
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && data.ownerEmail is string
+        && data.ownerEmail.size() >= 3
+        && data.ownerEmail.size() <= 140
+        && data.claimedAt is string
+        && data.claimedAt.size() >= 10
+        && data.claimedAt.size() <= 64;
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll(['id', 'type', 'page', 'platform', 'timestamp'])
+        && data.keys().hasOnly(['id', 'type', 'page', 'platform', 'timestamp'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.type in ['page_view', 'download_modal', 'download_start']
+        && data.page is string && data.page.size() >= 1 && data.page.size() <= 40
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 20
+        && data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 40;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /site/owner {
+      allow get: if true;
+      allow create: if isSignedIn() && !ownerExists() && isValidOwnerClaim(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /site/owner_private {
+      allow get: if isOwner();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && isValidOwnerPrivate(request.resource.data)
+        && (
+          !ownerExists()
+          || get(/databases/$(database)/documents/site/owner).data.ownerUid == request.auth.uid
+        );
+      allow update: if isOwner() && isValidOwnerPrivate(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /site/public_state {
+      allow get: if true;
+      allow create, update: if isOwner();
+      allow delete: if false;
+    }
+
+    match /site/admin_state {
+      allow get, create, update: if isOwner();
+      allow delete: if false;
+    }
+
+    match /analytics_events/{eventId} {
+      allow create: if isValidId(eventId) && isValidAnalyticsEvent(request.resource.data);
+      allow get, list, delete: if isOwner();
+      allow update: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

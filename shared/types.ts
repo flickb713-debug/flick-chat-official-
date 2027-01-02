@@ -428,7 +428,7 @@ export const safeUrlSchema = z
   .refine(
     (val) => {
       if (val === '') return true;
-      if (val.startsWith('/') && !val.startsWith('//')) return true;
+      if ((val.startsWith('/') || val.startsWith('./')) && !val.startsWith('//')) return true;
       try {
         const parsed = new URL(val);
         return parsed.protocol === 'https:' || parsed.protocol === 'http:';

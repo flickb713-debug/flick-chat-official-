@@ -1,0 +1,10 @@
+{
+  "apiKey": "AIzaSyCAUyGzd27OQI3BkSCF59ZObKeHiFtcQCU",
+  "authDomain": "flick-chat-official.firebaseapp.com",
+  "databaseURL": "https://flick-chat-official-default-rtdb.firebaseio.com",
+  "projectId": "flick-chat-official",
+  "storageBucket": "flick-chat-official.firebasestorage.app",
+  "messagingSenderId": "945745540748",
+  "appId": "1:945745540748:web:eec80227ea5d990adceda9",
+  "measurementId": "G-PD3MCZ7SM8"
+}

@@ -15,12 +15,47 @@ import type {
   UpdateEntry,
 } from '../../shared/types.ts';
 import {
-  DEFAULT_SITE_CONFIG,
-  DEFAULT_FEATURES,
-  DEFAULT_UPDATES,
-  DEFAULT_COMPARISON_CONFIG,
-  DEFAULT_COMPARISON_ENTRIES,
-} from '../../server/defaults.ts';
+  firebaseChangeOwnerPassword,
+  firebaseCreateComparisonRow,
+  firebaseCreateExternalApk,
+  firebaseCreateFeatureItem,
+  firebaseCreateUpdateEntry,
+  firebaseDeleteApkRelease,
+  firebaseDownloadAdminPackage,
+  firebaseDownloadBackupJson,
+  firebaseFetchAdminAnalytics,
+  firebaseFetchAdminApks,
+  firebaseFetchAdminComparison,
+  firebaseFetchAdminFeatures,
+  firebaseFetchAdminOverview,
+  firebaseFetchAdminSecurity,
+  firebaseFetchAdminUpdates,
+  firebaseFetchAuthStatus,
+  firebaseFetchPublicSite,
+  firebaseLoginOwner,
+  firebaseLoginOwnerWithGoogle,
+  firebaseLogoutOwner,
+  firebaseModifyComparisonRow,
+  firebaseModifyFeatureItem,
+  firebaseModifyUpdateEntry,
+  firebasePublishApkRelease,
+  firebaseRemoveComparisonRow,
+  firebaseRemoveFeatureItem,
+  firebaseRemoveUpdateEntry,
+  firebaseResetAdminAnalytics,
+  firebaseResetOfficialLogo,
+  firebaseRestoreBackupJson,
+  firebaseRevokeOtherSessions,
+  firebaseSaveAdminConfig,
+  firebaseSaveAdminSecurity,
+  firebaseSaveComparisonConfig,
+  firebaseSaveUploadLimits,
+  firebaseSetupOwnerAccount,
+  firebaseTrackPublicEvent,
+  firebaseUpdateApkMetadata,
+  firebaseUploadApkWithProgress,
+  firebaseUploadOfficialLogo,
+} from './firebaseBackend.ts';
 
 export type SafeApkRecord = Omit<ApkRelease, 'storedFilename' | 'uniqueDownloaderHashes'>;
 
@@ -32,6 +67,15 @@ export interface UploadLimitsConfig {
 
 // Bearer token lives strictly in JS memory — never persisted to localStorage or sessionStorage.
 let memoryToken: string | null = null;
+
+// Automatically use Firebase client backend on static hosts (like GitHub Pages) to avoid HTTP 404/405 errors.
+let firebaseMode =
+  typeof window !== 'undefined' &&
+  (window.location.hostname.endsWith('.github.io') || window.location.protocol === 'file:');
+
+export function isUsingFirebaseBackend(): boolean {
+  return firebaseMode;
+}
 
 export function setAuthToken(token: string | null): void {
   memoryToken = token;
@@ -61,6 +105,9 @@ async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, { ...init, headers });
   const contentType = res.headers.get('content-type') || '';
   if (!res.ok) {
+    if (res.status === 405 || (res.status === 404 && !contentType.includes('application/json'))) {
+      firebaseMode = true;
+    }
     let message = `Request failed (${res.status})`;
     if (contentType.includes('application/json')) {
       try {
@@ -75,157 +122,186 @@ async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (contentType.includes('application/json')) {
     return (await res.json()) as T;
   }
-  return undefined as T;
+  firebaseMode = true;
+  throw new ApiError('Static host detected; switching to Firebase backend.', 405);
 }
 
-export async function fetchPublicSite(): Promise<PublicSitePayload> {
+async function withFirebaseFallback<T>(expressCall: () => Promise<T>, firebaseCall: () => Promise<T>): Promise<T> {
+  if (firebaseMode) {
+    return firebaseCall();
+  }
   try {
-    return await apiRequest<PublicSitePayload>('/api/public/site');
+    return await expressCall();
   } catch (err) {
-    console.warn('API unavailable, returning static fallback payload for GitHub Pages:', err);
-    return {
-      config: DEFAULT_SITE_CONFIG,
-      activeApk: {
-        id: 'default-release-karla',
-        version: '1.0.2',
-        apkFilename: 'Flick-chat.apk',
-        packageFormat: 'apk',
-        variant: 'universal',
-        directInstallable: true,
-        sourceType: 'uploaded',
-        downloadUrl: './assets/Flick-chat.apk',
-        fileSizeBytes: 48500000,
-        sha256: 'a1b2c3d4e5f678901234567890abcdef1234567890abcdef1234567890abcdef',
-        releaseDate: '2027-01-01',
-        releaseNotes: 'Official Karla release v1.0.2 with verified Android support (com.flickchat.app).',
-        androidPackageVerified: true,
-        minAndroidVersion: 'Android 8.0+',
-        available: true,
-        downloadCount: 1420,
-      },
-      releaseHistory: [
-        {
-          id: 'default-release-karla',
-          version: '1.0.2',
-          apkFilename: 'Flick-chat.apk',
-          packageFormat: 'apk',
-          variant: 'universal',
-          directInstallable: true,
-          sourceType: 'uploaded',
-          downloadUrl: './assets/Flick-chat.apk',
-          fileSizeBytes: 48500000,
-          sha256: 'a1b2c3d4e5f678901234567890abcdef1234567890abcdef1234567890abcdef',
-          releaseDate: '2027-01-01',
-          releaseNotes: 'Official Karla release v1.0.2 with verified Android support (com.flickchat.app).',
-          androidPackageVerified: true,
-          minAndroidVersion: 'Android 8.0+',
-          available: true,
-          downloadCount: 1420,
-        },
-      ],
-      updates: DEFAULT_UPDATES,
-      features: DEFAULT_FEATURES,
-      comparisonConfig: DEFAULT_COMPARISON_CONFIG,
-      comparisonEntries: DEFAULT_COMPARISON_ENTRIES,
-      maintenanceMode: false,
-      maintenanceMessage: '',
-      stats: {
-        totalDownloaders: 1420,
-        totalCompletedDownloads: 1890,
-        uniqueTrackingReliable: true,
-        latestReleaseDate: '2027-01-01',
-        latestReleaseVersion: '1.0.2',
-        latestReleaseSource: 'package',
-      },
-    };
+    if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+      firebaseMode = true;
+      return firebaseCall();
+    }
+    if (err instanceof TypeError) {
+      firebaseMode = true;
+      return firebaseCall();
+    }
+    throw err;
   }
 }
 
+export async function fetchPublicSite(): Promise<PublicSitePayload> {
+  return withFirebaseFallback(
+    () => apiRequest<PublicSitePayload>('/api/public/site'),
+    () => firebaseFetchPublicSite()
+  );
+}
+
 export async function trackPublicEvent(type: 'page_view' | 'download_modal', page: string): Promise<void> {
+  if (firebaseMode) {
+    await firebaseTrackPublicEvent(type, page);
+    return;
+  }
   try {
-    await fetch('/api/public/track', {
+    const res = await fetch('/api/public/track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type, page }),
     });
+    if (res.status === 404 || res.status === 405) {
+      firebaseMode = true;
+      await firebaseTrackPublicEvent(type, page);
+    }
   } catch {
     // non-fatal analytics call
   }
 }
 
 export async function fetchAuthStatus(): Promise<AuthStatus> {
-  return apiRequest<AuthStatus>('/api/auth/status');
+  return withFirebaseFallback(
+    () => apiRequest<AuthStatus>('/api/auth/status'),
+    () => firebaseFetchAuthStatus()
+  );
 }
 
-export async function setupOwnerAccount(email: string, password: string): Promise<{
+export async function setupOwnerAccount(
+  email: string,
+  password: string
+): Promise<{
   token: string;
   ownerEmail: string;
   sessionExpiresAt: string;
 }> {
-  const res = await apiRequest<{ token: string; ownerEmail: string; sessionExpiresAt: string }>(
-    '/api/auth/setup',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }
+  return withFirebaseFallback(
+    async () => {
+      const res = await apiRequest<{ token: string; ownerEmail: string; sessionExpiresAt: string }>(
+        '/api/auth/setup',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        }
+      );
+      setAuthToken(res.token);
+      return res;
+    },
+    () => firebaseSetupOwnerAccount(email, password)
   );
-  setAuthToken(res.token);
-  return res;
 }
 
-export async function loginOwner(email: string, password: string): Promise<{
+export async function loginOwner(
+  email: string,
+  password: string
+): Promise<{
   token: string;
   ownerEmail: string;
   sessionExpiresAt: string;
 }> {
-  const res = await apiRequest<{ token: string; ownerEmail: string; sessionExpiresAt: string }>(
-    '/api/auth/login',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }
+  return withFirebaseFallback(
+    async () => {
+      const res = await apiRequest<{ token: string; ownerEmail: string; sessionExpiresAt: string }>(
+        '/api/auth/login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        }
+      );
+      setAuthToken(res.token);
+      return res;
+    },
+    () => firebaseLoginOwner(email, password)
   );
-  setAuthToken(res.token);
-  return res;
+}
+
+export async function loginOwnerWithGoogle(): Promise<{
+  token: string;
+  ownerEmail: string;
+  sessionExpiresAt: string;
+}> {
+  firebaseMode = true;
+  return firebaseLoginOwnerWithGoogle();
 }
 
 export async function logoutOwner(): Promise<void> {
+  if (firebaseMode) {
+    setAuthToken(null);
+    await firebaseLogoutOwner();
+    return;
+  }
   try {
     await apiRequest('/api/auth/logout', { method: 'POST' });
+  } catch {
+    await firebaseLogoutOwner().catch(() => undefined);
   } finally {
     setAuthToken(null);
   }
 }
 
-export async function changeOwnerPassword(currentPassword: string, newPassword: string): Promise<{
+export async function changeOwnerPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{
   ok: boolean;
   revokedSessions: number;
 }> {
-  return apiRequest('/api/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify({ currentPassword, newPassword }),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      }),
+    () => firebaseChangeOwnerPassword(currentPassword, newPassword)
+  );
 }
 
 export async function fetchAdminOverview(): Promise<AdminOverviewPayload> {
-  return apiRequest<AdminOverviewPayload>('/api/admin/overview');
+  return withFirebaseFallback(
+    () => apiRequest<AdminOverviewPayload>('/api/admin/overview'),
+    () => firebaseFetchAdminOverview()
+  );
 }
 
 export async function saveAdminConfig(patch: Partial<SiteConfig>): Promise<{ config: SiteConfig }> {
-  return apiRequest('/api/admin/config', {
-    method: 'PUT',
-    body: JSON.stringify(patch),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest('/api/admin/config', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      }),
+    () => firebaseSaveAdminConfig(patch)
+  );
 }
 
 export async function uploadOfficialLogo(file: File): Promise<{ logoUrl: string; isCustomLogo: boolean }> {
-  const form = new FormData();
-  form.append('logo', file);
-  return apiRequest('/api/admin/logo/upload', { method: 'POST', body: form });
+  return withFirebaseFallback(
+    () => {
+      const form = new FormData();
+      form.append('logo', file);
+      return apiRequest('/api/admin/logo/upload', { method: 'POST', body: form });
+    },
+    () => firebaseUploadOfficialLogo(file)
+  );
 }
 
 export async function resetOfficialLogo(): Promise<{ logoUrl: string; isCustomLogo: boolean }> {
-  return apiRequest('/api/admin/logo/reset', { method: 'POST' });
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/logo/reset', { method: 'POST' }),
+    () => firebaseResetOfficialLogo()
+  );
 }
 
 export async function fetchAdminApks(): Promise<{
@@ -233,26 +309,42 @@ export async function fetchAdminApks(): Promise<{
   storageUsedBytes: number;
   uploadLimits: UploadLimitsConfig;
 }> {
-  return apiRequest('/api/admin/apks');
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/apks'),
+    () => firebaseFetchAdminApks()
+  );
 }
 
 export async function saveUploadLimits(payload: {
   uploadMaxFileSizeMb: number;
   uploadMaxBatchFiles: number;
 }): Promise<{ uploadLimits: UploadLimitsConfig }> {
-  return apiRequest('/api/admin/apks/settings', {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest('/api/admin/apks/settings', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseSaveUploadLimits(payload)
+  );
 }
 
 // Authorized owner-only download — does NOT inflate public downloader counters
 export async function downloadAdminPackage(id: string, filename: string): Promise<void> {
+  if (firebaseMode) {
+    await firebaseDownloadAdminPackage(id, filename);
+    return;
+  }
   const headers = new Headers();
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
   }
   const res = await fetch(`/api/admin/apks/${encodeURIComponent(id)}/download`, { headers });
+  if (res.status === 404 || res.status === 405) {
+    firebaseMode = true;
+    await firebaseDownloadAdminPackage(id, filename);
+    return;
+  }
   if (!res.ok) {
     let message = `Download failed (${res.status})`;
     try {
@@ -279,9 +371,14 @@ export function uploadApkWithProgress(
   onProgress: (percent: number) => void,
   replaceId?: string
 ): Promise<{ apk: SafeApkRecord }> {
+  if (firebaseMode) {
+    return firebaseUploadApkWithProgress(formData, onProgress, replaceId);
+  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    const url = replaceId ? `/api/admin/apks/${encodeURIComponent(replaceId)}/replace` : '/api/admin/apks/upload';
+    const url = replaceId
+      ? `/api/admin/apks/${encodeURIComponent(replaceId)}/replace`
+      : '/api/admin/apks/upload';
     xhr.open('POST', url);
     if (memoryToken) {
       xhr.setRequestHeader('Authorization', `Bearer ${memoryToken}`);
@@ -292,6 +389,11 @@ export function uploadApkWithProgress(
       }
     };
     xhr.onload = () => {
+      if (xhr.status === 404 || xhr.status === 405) {
+        firebaseMode = true;
+        firebaseUploadApkWithProgress(formData, onProgress, replaceId).then(resolve, reject);
+        return;
+      }
       try {
         const body = JSON.parse(xhr.responseText || '{}');
         if (xhr.status >= 200 && xhr.status < 300) {
@@ -322,10 +424,14 @@ export async function createExternalApk(payload: {
   available: boolean;
   publishNow: boolean;
 }): Promise<{ apk: SafeApkRecord }> {
-  return apiRequest('/api/admin/apks/external', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest('/api/admin/apks/external', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseCreateExternalApk(payload)
+  );
 }
 
 export async function updateApkMetadata(
@@ -341,98 +447,175 @@ export async function updateApkMetadata(
     available: boolean;
   }>
 ): Promise<{ apk: SafeApkRecord }> {
-  return apiRequest(`/api/admin/apks/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest(`/api/admin/apks/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseUpdateApkMetadata(id, payload)
+  );
 }
 
 export async function publishApkRelease(id: string): Promise<{ apk: SafeApkRecord }> {
-  return apiRequest(`/api/admin/apks/${encodeURIComponent(id)}/publish`, { method: 'POST' });
+  return withFirebaseFallback(
+    () => apiRequest(`/api/admin/apks/${encodeURIComponent(id)}/publish`, { method: 'POST' }),
+    () => firebasePublishApkRelease(id)
+  );
 }
 
 export async function deleteApkRelease(id: string): Promise<void> {
-  await apiRequest(`/api/admin/apks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return withFirebaseFallback(
+    async () => {
+      await apiRequest(`/api/admin/apks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+    () => firebaseDeleteApkRelease(id)
+  );
 }
 
 export async function fetchAdminUpdates(): Promise<{ updates: UpdateEntry[] }> {
-  return apiRequest('/api/admin/updates');
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/updates'),
+    () => firebaseFetchAdminUpdates()
+  );
 }
 
-export async function createUpdateEntry(payload: Omit<UpdateEntry, 'id' | 'createdAt' | 'updatedAt'>): Promise<{
+export async function createUpdateEntry(
+  payload: Omit<UpdateEntry, 'id' | 'createdAt' | 'updatedAt'>
+): Promise<{
   update: UpdateEntry;
 }> {
-  return apiRequest('/api/admin/updates', { method: 'POST', body: JSON.stringify(payload) });
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/updates', { method: 'POST', body: JSON.stringify(payload) }),
+    () => firebaseCreateUpdateEntry(payload)
+  );
 }
 
 export async function modifyUpdateEntry(
   id: string,
   payload: Omit<UpdateEntry, 'id' | 'createdAt' | 'updatedAt'>
 ): Promise<{ update: UpdateEntry }> {
-  return apiRequest(`/api/admin/updates/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest(`/api/admin/updates/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseModifyUpdateEntry(id, payload)
+  );
 }
 
 export async function removeUpdateEntry(id: string): Promise<void> {
-  await apiRequest(`/api/admin/updates/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return withFirebaseFallback(
+    async () => {
+      await apiRequest(`/api/admin/updates/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+    () => firebaseRemoveUpdateEntry(id)
+  );
 }
 
 export async function fetchAdminFeatures(): Promise<{ features: FeatureItem[] }> {
-  return apiRequest('/api/admin/features');
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/features'),
+    () => firebaseFetchAdminFeatures()
+  );
 }
 
-export async function createFeatureItem(payload: Omit<FeatureItem, 'id'>): Promise<{ feature: FeatureItem }> {
-  return apiRequest('/api/admin/features', { method: 'POST', body: JSON.stringify(payload) });
+export async function createFeatureItem(
+  payload: Omit<FeatureItem, 'id'>
+): Promise<{ feature: FeatureItem }> {
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/features', { method: 'POST', body: JSON.stringify(payload) }),
+    () => firebaseCreateFeatureItem(payload)
+  );
 }
 
-export async function modifyFeatureItem(id: string, payload: Omit<FeatureItem, 'id'>): Promise<{ feature: FeatureItem }> {
-  return apiRequest(`/api/admin/features/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+export async function modifyFeatureItem(
+  id: string,
+  payload: Omit<FeatureItem, 'id'>
+): Promise<{ feature: FeatureItem }> {
+  return withFirebaseFallback(
+    () =>
+      apiRequest(`/api/admin/features/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseModifyFeatureItem(id, payload)
+  );
 }
 
 export async function removeFeatureItem(id: string): Promise<void> {
-  await apiRequest(`/api/admin/features/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return withFirebaseFallback(
+    async () => {
+      await apiRequest(`/api/admin/features/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+    () => firebaseRemoveFeatureItem(id)
+  );
 }
 
 export async function fetchAdminComparison(): Promise<{
   config: ComparisonConfig;
   entries: ComparisonEntry[];
 }> {
-  return apiRequest('/api/admin/comparison');
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/comparison'),
+    () => firebaseFetchAdminComparison()
+  );
 }
 
 export async function saveComparisonConfig(config: ComparisonConfig): Promise<{ config: ComparisonConfig }> {
-  return apiRequest('/api/admin/comparison/config', { method: 'PUT', body: JSON.stringify(config) });
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/comparison/config', { method: 'PUT', body: JSON.stringify(config) }),
+    () => firebaseSaveComparisonConfig(config)
+  );
 }
 
-export async function createComparisonRow(payload: Omit<ComparisonEntry, 'id'>): Promise<{ entry: ComparisonEntry }> {
-  return apiRequest('/api/admin/comparison', { method: 'POST', body: JSON.stringify(payload) });
+export async function createComparisonRow(
+  payload: Omit<ComparisonEntry, 'id'>
+): Promise<{ entry: ComparisonEntry }> {
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/comparison', { method: 'POST', body: JSON.stringify(payload) }),
+    () => firebaseCreateComparisonRow(payload)
+  );
 }
 
 export async function modifyComparisonRow(
   id: string,
   payload: Omit<ComparisonEntry, 'id'>
 ): Promise<{ entry: ComparisonEntry }> {
-  return apiRequest(`/api/admin/comparison/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest(`/api/admin/comparison/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseModifyComparisonRow(id, payload)
+  );
 }
 
 export async function removeComparisonRow(id: string): Promise<void> {
-  await apiRequest(`/api/admin/comparison/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  return withFirebaseFallback(
+    async () => {
+      await apiRequest(`/api/admin/comparison/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+    () => firebaseRemoveComparisonRow(id)
+  );
 }
 
 export async function fetchAdminAnalytics(): Promise<AnalyticsSummaryPayload> {
-  return apiRequest('/api/admin/analytics');
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/analytics'),
+    () => firebaseFetchAdminAnalytics()
+  );
 }
 
 export async function resetAdminAnalytics(): Promise<void> {
-  await apiRequest('/api/admin/analytics/reset', { method: 'POST' });
+  return withFirebaseFallback(
+    async () => {
+      await apiRequest('/api/admin/analytics/reset', { method: 'POST' });
+    },
+    () => firebaseResetAdminAnalytics()
+  );
 }
 
 export async function fetchAdminSecurity(): Promise<{
@@ -441,21 +624,43 @@ export async function fetchAdminSecurity(): Promise<{
   envManaged: boolean;
   auditLogs: AuditLogEntry[];
 }> {
-  return apiRequest('/api/admin/security');
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/security'),
+    () => firebaseFetchAdminSecurity()
+  );
 }
 
 export async function saveAdminSecurity(settings: SecuritySettings): Promise<{ settings: SecuritySettings }> {
-  return apiRequest('/api/admin/security', { method: 'PUT', body: JSON.stringify(settings) });
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/security', { method: 'PUT', body: JSON.stringify(settings) }),
+    () => firebaseSaveAdminSecurity(settings)
+  );
 }
 
-export async function revokeOtherSessions(): Promise<{ ok: boolean; revoked: number; activeSessionCount: number }> {
-  return apiRequest('/api/admin/security/revoke-sessions', { method: 'POST' });
+export async function revokeOtherSessions(): Promise<{
+  ok: boolean;
+  revoked: number;
+  activeSessionCount: number;
+}> {
+  return withFirebaseFallback(
+    () => apiRequest('/api/admin/security/revoke-sessions', { method: 'POST' }),
+    () => firebaseRevokeOtherSessions()
+  );
 }
 
 export async function downloadBackupJson(): Promise<void> {
+  if (firebaseMode) {
+    await firebaseDownloadBackupJson();
+    return;
+  }
   const headers = new Headers();
   if (memoryToken) headers.set('Authorization', `Bearer ${memoryToken}`);
   const res = await fetch('/api/admin/backup', { headers });
+  if (res.status === 404 || res.status === 405) {
+    firebaseMode = true;
+    await firebaseDownloadBackupJson();
+    return;
+  }
   if (!res.ok) {
     throw new ApiError('Failed to export backup.', res.status);
   }
@@ -471,10 +676,14 @@ export async function downloadBackupJson(): Promise<void> {
 }
 
 export async function restoreBackupJson(payload: unknown): Promise<{ ok: boolean; config: SiteConfig }> {
-  return apiRequest('/api/admin/restore', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return withFirebaseFallback(
+    () =>
+      apiRequest('/api/admin/restore', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    () => firebaseRestoreBackupJson(payload)
+  );
 }
 
 // Real browser download helper with progress tracking (ReadableStream + Content-Length)
@@ -484,7 +693,17 @@ export async function triggerVerifiedApkDownload(
   sourceType: 'uploaded' | 'external',
   onProgress: (info: { loaded: number; total: number; percent: number | null }) => void
 ): Promise<{ started: boolean; method: 'stream' | 'external'; error?: string }> {
+  if (!url) {
+    return {
+      started: false,
+      method: 'stream',
+      error: 'No APK download file or external release URL has been published yet.',
+    };
+  }
   if (sourceType === 'external') {
+    if (firebaseMode) {
+      void firebaseTrackPublicEvent('download_start', 'download');
+    }
     const a = document.createElement('a');
     a.href = url;
     a.target = '_blank';

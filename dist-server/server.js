@@ -56,7 +56,7 @@ var PACKAGE_FORMAT_META = {
 var safeUrlSchema = z.string().trim().max(600).refine(
   (val) => {
     if (val === "") return true;
-    if (val.startsWith("/") && !val.startsWith("//")) return true;
+    if ((val.startsWith("/") || val.startsWith("./")) && !val.startsWith("//")) return true;
     try {
       const parsed = new URL(val);
       return parsed.protocol === "https:" || parsed.protocol === "http:";

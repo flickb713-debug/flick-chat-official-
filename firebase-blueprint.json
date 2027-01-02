@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "OwnerClaim": {
+      "title": "OwnerClaim",
+      "description": "Publicly verifiable ownership claim storing only the owner UID and claim timestamp (no PII).",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "claimedAt": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["ownerUid", "claimedAt"]
+    },
+    "OwnerPrivateProfile": {
+      "title": "OwnerPrivateProfile",
+      "description": "Owner-only private profile containing owner email.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerEmail": { "type": "string", "format": "email", "maxLength": 140 },
+        "claimedAt": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "required": ["ownerUid", "ownerEmail", "claimedAt"]
+    },
+    "PublicSiteState": {
+      "title": "PublicSiteState",
+      "description": "Public website configuration, published updates, features, comparison table, and active release info.",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["updatedAt"]
+    },
+    "AdminSiteState": {
+      "title": "AdminSiteState",
+      "description": "Owner-only administration store including APK releases, security settings, and audit logs.",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["updatedAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Non-personal aggregate page view, modal open, and download completion event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["page_view", "download_modal", "download_start"] },
+        "page": { "type": "string", "maxLength": 40 },
+        "platform": { "type": "string", "maxLength": 20 },
+        "timestamp": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "type", "page", "platform", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/site/owner": {
+      "schema": { "$ref": "#/entities/OwnerClaim" },
+      "description": "Single ownership claim document (UID only, no PII)."
+    },
+    "/site/owner_private": {
+      "schema": { "$ref": "#/entities/OwnerPrivateProfile" },
+      "description": "Owner-only private metadata containing owner email."
+    },
+    "/site/public_state": {
+      "schema": { "$ref": "#/entities/PublicSiteState" },
+      "description": "Public FLICK CHAT OFFICIAL site configuration and published content."
+    },
+    "/site/admin_state": {
+      "schema": { "$ref": "#/entities/AdminSiteState" },
+      "description": "Owner-only administrative data, APK metadata, security policy, and audit log."
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Aggregate analytics event log."
+    }
+  }
+}

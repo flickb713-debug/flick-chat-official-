@@ -192,7 +192,7 @@ export function isValidSafeHref(raw: string | undefined): boolean {
   if (!raw) return false;
   const trimmed = raw.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  if ((trimmed.startsWith('/') || trimmed.startsWith('./')) && !trimmed.startsWith('//')) return true;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
